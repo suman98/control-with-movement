@@ -1,0 +1,298 @@
+# ============================================================================
+# VisionControl configuration
+# ----------------------------------------------------------------------------
+# Everything the app needs lives here. No Python edits required to remap
+# gestures, change thresholds, or tune the virtual mouse.
+# ============================================================================
+
+app:
+  start_mode: HAND_CONTROL        # DISABLED | HAND_CONTROL | BODY_CONTROL | MOUSE_CONTROL
+  start_enabled: true             # false = boots with input generation off (safe)
+  active_profile: default         # see `profiles:` at the bottom of this file
+
+camera:
+  index: 0
+  width: 960
+  height: 540
+  fps: 30
+  flip_horizontal: true           # selfie view; makes on-screen motion match yours
+  buffer_size: 1                  # drop stale frames -> lower latency
+  backend: auto                   # auto | avfoundation | dshow | msmf | v4l2
+
+mediapipe:
+  # Sides are named from YOUR point of view. `auto` derives the correction from
+  # camera.flip_horizontal; set true/false if left/right ever feel swapped.
+  mirror_sides: auto              # body gestures (auto = flip_horizontal)
+  mirror_handedness: auto         # hand left/right (auto = NOT flip_horizontal)
+  detect_every_n: 1               # >1 = run inference on every Nth frame only
+  models:
+    # Task bundles are downloaded once into ./models on first run.
+    dir: null                     # null = <project>/models
+    allow_download: true          # false = fail instead of fetching
+    hand_landmarker: null         # explicit .task path, overrides the cache
+    pose_landmarker: null
+  hands:
+    max_num_hands: 2
+    min_detection_confidence: 0.6
+    min_presence_confidence: 0.5
+    min_tracking_confidence: 0.5
+  pose:
+    model_complexity: 1           # 0 = lite, 1 = full, 2 = heavy (model bundle)
+    min_detection_confidence: 0.6
+    min_presence_confidence: 0.5
+    min_tracking_confidence: 0.5
+
+engine:
+  min_confidence: 0.62            # below this a candidate is ignored entirely
+  smoothing_alpha: 0.5            # EMA on confidence (0 = frozen, 1 = no smoothing)
+  min_duration: 0.15              # seconds a gesture must persist before it fires
+  cooldown: 0.60                  # seconds before the SAME gesture may fire again
+  release_grace: 0.12             # seconds of absence tolerated before release
+  repeat_interval: 0.0            # global auto-repeat while held (0 = disabled)
+
+hand:
+  extension_low: 1.02             # finger-tip/PIP distance ratio mapped to 0.0
+  extension_high: 1.32            # ...mapped to 1.0
+  extension_threshold: 0.55       # score above which a finger counts as extended
+  thumb_angle_low: 120.0          # thumb joint angle (deg) mapped to 0.0
+  thumb_angle_high: 162.0         # ...mapped to 1.0
+  pinch_close: 0.42               # thumb-index distance / palm width -> pinched
+  pinch_open: 0.62                # hysteresis release threshold
+  point_axis_ratio: 1.4           # dominance needed to call a pointing direction
+
+pose:
+  raise_margin: 0.10              # wrist must clear the shoulder by margin*torso
+  lean_angle: 12.0                # degrees of torso tilt for lean_left/right
+  crouch_drop: 0.13               # shoulder drop (fraction of torso) for crouch
+  jump_rise: 0.07                 # shoulder rise (fraction of torso) for jump
+  jump_speed: 0.35                # upward speed (torso lengths / s) for jump
+  arm_speed: 0.9                  # wrist speed (torso lengths / s) for arm_movement
+  baseline_alpha: 0.02            # EMA rate of the standing-height baseline
+  min_visibility: 0.5             # landmark visibility floor
+
+mouse:
+  enabled: true                   # virtual mouse in MOUSE_CONTROL mode
+  hand: any                       # right | left | any
+  screen_width: null              # null = autodetect (tkinter)
+  screen_height: null
+  region:                         # region of the camera frame mapped to the screen
+    x_min: 0.20
+    x_max: 0.80
+    y_min: 0.20
+    y_max: 0.80
+  sensitivity: 1.0                # >1 amplifies motion around the region centre
+  smoothing: 0.35                 # 0..1 per-frame move toward the target (low = smooth)
+  deadzone: 3.0                   # pixels of jitter ignored
+  max_step: 220.0                 # max pixels moved per frame (anti-teleport)
+  edge_margin: 1                  # keep cursor this many px inside the screen
+  pinch_click: true               # pinch = click, pinch-and-hold = drag
+  drag_delay: 0.35                # seconds pinched before it becomes a drag
+  click_cooldown: 0.30
+  suppress_gestures:              # gestures ignored while MOUSE_CONTROL owns them
+    - pinch
+
+overlay:
+  enabled: true
+  window_name: VisionControl
+  draw_hands: true
+  draw_pose: true
+  show_help: true
+  panel_alpha: 0.55
+  font_scale: 0.6
+
+hotkeys:
+  # cv2 window keys (always active when the overlay window has focus)
+  quit: q
+  panic: esc                      # emergency disable of ALL generated input
+  toggle_enabled: e
+  toggle_overlay: o
+  toggle_help: h
+  mode_disabled: "0"
+  mode_hand: "1"
+  mode_body: "2"
+  mode_mouse: "3"
+  # Global listener so panic/quit still work when the overlay is off.
+  # auto = enabled only when the overlay window is not shown.
+  global_listener: auto
+
+# ============================================================================
+# Gesture -> action mappings
+# ----------------------------------------------------------------------------
+# action:
+#   key_press     one tap on gesture start (key: / keys: for a combo)
+#   key_hold      press on start, release when the gesture ends
+#   key_release   release a key on start
+#   hotkey        combo tap, e.g. keys: [ctrl, shift, n]
+#   text          type a literal string (text: "hello")
+#   mouse_click   button: left|right|middle, count: 1
+#   mouse_hold    press on start, release on end (drag)
+#   mouse_scroll  dx:/dy: per tick, interval: seconds while held
+#   mouse_move    relative nudge, dx:/dy: pixels, interval: seconds while held
+#   mode          switch mode, mode: MOUSE_CONTROL
+#   toggle        toggle input generation on/off
+#   disable       emergency disable
+#   none          recognise but do nothing (useful for tuning)
+#
+# Per-gesture overrides: min_duration, cooldown, repeat_interval, min_confidence
+# ============================================================================
+
+gestures:
+  thumb_up:
+    action: key_press
+    key: space
+
+  thumb_down:
+    action: key_press
+    key: backspace
+
+  fist:
+    action: key_press
+    key: esc
+
+  peace:
+    action: key_press
+    key: enter
+
+  point_left:
+    action: key_press
+    key: left
+    repeat_interval: 0.25
+    cooldown: 0.20
+
+  point_right:
+    action: key_press
+    key: right
+    repeat_interval: 0.25
+    cooldown: 0.20
+
+  point_up:
+    action: key_press
+    key: up
+    repeat_interval: 0.25
+    cooldown: 0.20
+
+  point_down:
+    action: key_press
+    key: down
+    repeat_interval: 0.25
+    cooldown: 0.20
+
+  open_palm:
+    action: key_hold
+    key: shift
+    min_duration: 0.20
+
+  pinch:
+    action: mouse_click
+    button: left
+
+  ok_sign:
+    action: hotkey
+    keys: [ctrl, s]
+
+  three_fingers:
+    action: mouse_scroll
+    dy: -2
+    interval: 0.12
+
+  four_fingers:
+    action: mouse_scroll
+    dy: 2
+    interval: 0.12
+
+  # ---- body gestures -------------------------------------------------------
+  left_hand_raised:
+    action: key_press
+    key: a
+
+  right_hand_raised:
+    action: key_press
+    key: d
+
+  both_hands_raised:
+    action: key_press
+    key: r
+
+  lean_left:
+    action: key_hold
+    key: q
+
+  lean_right:
+    action: key_hold
+    key: e
+
+  crouch:
+    action: key_hold
+    key: c
+
+  jump:
+    action: key_press
+    key: space
+    cooldown: 0.8
+
+  arm_movement:
+    action: none
+
+  standing:
+    action: none
+
+# ============================================================================
+# Custom hand gestures, declared by finger state. No Python required.
+#   extended: fingers that must be straight
+#   folded:   fingers that must be curled
+#   any:      fingers that are ignored
+#   pinched:  true/false  (thumb-index contact requirement)
+# ============================================================================
+custom_gestures:
+  rock:
+    extended: [index, pinky]
+    folded: [middle, ring]
+    any: [thumb]
+  call_me:
+    extended: [thumb, pinky]
+    folded: [index, middle, ring]
+
+# ============================================================================
+# Profiles: overlay any subset of the config above. Select with
+# `app.active_profile` or `python main.py --profile gaming`.
+# ============================================================================
+profiles:
+  default: {}
+
+  gaming:
+    engine:
+      min_duration: 0.10
+      cooldown: 0.25
+    gestures:
+      open_palm:
+        action: key_hold
+        key: w
+      fist:
+        action: key_hold
+        key: s
+      point_left:
+        action: key_hold
+        key: a
+      point_right:
+        action: key_hold
+        key: d
+      pinch:
+        action: mouse_hold
+        button: left
+
+  presentation:
+    app:
+      start_mode: HAND_CONTROL
+    gestures:
+      point_right:
+        action: key_press
+        key: right
+      point_left:
+        action: key_press
+        key: left
+      open_palm:
+        action: key_press
+        key: b
+      fist:
+        action: key_press
+        key: esc

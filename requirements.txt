@@ -1,0 +1,8 @@
+# VisionControl runtime dependencies
+# Works on Python 3.11 - 3.14. Uses the MediaPipe Tasks API, so any 0.10.x
+# release works; 0.10.20+ (which removed the legacy mp.solutions API) included.
+opencv-python>=4.9.0
+mediapipe>=0.10.9
+numpy>=1.24
+pynput>=1.7.6
+PyYAML>=6.0
