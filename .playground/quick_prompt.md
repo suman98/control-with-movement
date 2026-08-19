@@ -1,0 +1,1 @@
+Create a JSON configuration file that maps triggers to specific body positions. The configuration should include triggers for actions such as jumping, jumping to the right, jumping to the left, and ducking. This configuration will be useful for implementing gesture controls in a game like Subway Surfers.

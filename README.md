@@ -192,8 +192,10 @@ Directions are as *you* see them on the mirrored preview: point to your right,
 | `both_hands_raised` | both, and the single-hand gestures are suppressed |
 | `lean_left` / `lean_right` | tilt the torso past `pose.lean_angle` degrees |
 | `crouch` | drop below the adaptive standing baseline |
-| `standing` | upright, settled, arms calm |
+| `standing` | upright, centred, settled, arms calm |
 | `jump` | fast upward movement of the shoulder line |
+| `jump_left` / `jump_right` | a jump combined with a sideways step or lean; suppresses the plain `jump`, `lean_*` and `step_*` it also satisfies |
+| `step_left` / `step_right` | the whole body travels sideways from its centre line, feet-first rather than by leaning |
 | `arm_movement` | wrist speed above `pose.arm_speed` |
 
 Left/right are *your* left and right; the mirrored frame is corrected via
@@ -204,7 +206,32 @@ Left/right are *your* left and right; the mirrored frame is corrected via
 ## 7. Configuration
 
 Everything lives in [config/gestures.yaml](config/gestures.yaml). Nothing in this
-file requires a Python change.
+file requires a Python change. **YAML or JSON** both work - pass any file with
+`--config`, and a `.json` extension is parsed as JSON:
+
+```bash
+python main.py --config config/subway_surfers.json
+```
+
+[config/subway_surfers.json](config/subway_surfers.json) is a ready-made
+body-control profile for endless runners (Subway Surfers, Temple Run, Sonic
+Dash). It maps body positions to arrow keys, and documents each trigger inline
+with a `description` field:
+
+| Trigger | Body position | Sends |
+|---|---|---|
+| `jump` | both feet leave the ground, straight up | `up` |
+| `jump_left` / `jump_right` | jump while stepping or leaning to that side | `left`+`up` / `right`+`up`, as two taps |
+| `crouch` | duck / roll: bend knees, shoulders drop below the baseline | `down` |
+| `lean_left` / `lean_right` | torso tilt, feet planted: one lean = one lane | `left` / `right` |
+| `both_hands_raised` | both wrists above both shoulders | `space` (hoverboard) |
+| `standing` | neutral - deliberately bound to nothing | – |
+
+Stand still for ~2 s after launch: the recognizer learns your standing height
+and centre line, and every threshold is measured against those baselines, so the
+profile works at any height or camera distance. Lane changes default to leaning;
+`step_left` / `step_right` are detected but left unmapped, so switch the mapping
+if you prefer sidestepping.
 
 | Section | What it controls |
 |---|---|
@@ -293,6 +320,7 @@ Shipped defaults:
 | `key_hold` | `key:` | press on start, release on end |
 | `key_release` | `key:` | release a key |
 | `hotkey` | `keys: [ctrl, shift, n]` | combo tap |
+| `sequence` | `keys: [left, up]`, `delay:` | tap keys one after another - two discrete inputs, unlike `hotkey` which holds them together |
 | `text` | `text: "hi"` | type a literal string |
 | `mouse_click` | `button:`, `count:` | click |
 | `mouse_hold` | `button:` | press on start, release on end (drag) |

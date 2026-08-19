@@ -24,6 +24,8 @@ from .hand_gestures import (
     extract_features,
 )
 from .pose_gestures import (
+    DirectionalJumpDetector,
+    StepDetector,
     PoseFeatureConfig,
     PoseFeatures,
     PoseGestureDetector,
@@ -48,6 +50,8 @@ __all__ = [
     "build_custom_detectors",
     "build_default_detectors",
     "extract_features",
+    "DirectionalJumpDetector",
+    "StepDetector",
     "PoseFeatureConfig",
     "PoseFeatures",
     "PoseGestureDetector",

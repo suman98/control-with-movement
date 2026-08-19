@@ -233,6 +233,26 @@ def _hotkey(manager: ActionManager, event: GestureEvent, spec: Mapping[str, Any]
     return _label(spec, text.upper())
 
 
+@ActionManager.register("sequence")
+def _sequence(manager: ActionManager, event: GestureEvent, spec: Mapping[str, Any]):
+    """Tap several keys one after another, e.g. a diagonal game input.
+
+    Unlike ``hotkey`` (which holds them all down at once) this sends discrete
+    presses, which is what a game reads as two separate inputs.
+    """
+    if event.phase not in (GesturePhase.START, GesturePhase.REPEAT):
+        return None
+    keys = spec.get("keys")
+    if not keys:
+        raise ActionError("Action 'sequence' requires 'keys'")
+    delay = float(spec.get("delay", 0.04))
+    for i, key in enumerate(keys):
+        if i and delay > 0:
+            time.sleep(delay)
+        manager.keyboard.tap(key)
+    return _label(spec, " ".join(str(k).upper() for k in keys))
+
+
 @ActionManager.register("text")
 def _text(manager: ActionManager, event: GestureEvent, spec: Mapping[str, Any]):
     if event.phase is not GesturePhase.START:

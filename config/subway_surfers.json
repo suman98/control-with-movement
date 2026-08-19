@@ -1,0 +1,169 @@
+{
+  "_about": "VisionControl profile for endless runners (Subway Surfers, Temple Run, Sonic Dash). Body position -> arrow keys. Run with: python main.py --config config/subway_surfers.json",
+
+  "_notes": [
+    "Stand 1.5-2.5 m from the camera so shoulders, hips and knees are all in frame.",
+    "Stay still for ~2 s after starting: the recognizer learns your standing height and centre line, and every trigger below is measured relative to those baselines. This is why it works whatever your height or distance.",
+    "Lane changes default to LEANING. To use sideways steps instead, change the 'lean_left'/'lean_right' entries to 'step_left'/'step_right' - the step gestures are already detected, just unmapped here so that one dodge cannot fire two lane changes.",
+    "A diagonal jump suppresses the plain 'jump' and 'lean_*' gestures, so jumping sideways sends one input, not three.",
+    "Press ESC at any time for an emergency stop. Press 'e' to re-arm."
+  ],
+
+  "app": {
+    "start_mode": "BODY_CONTROL",
+    "start_enabled": true,
+    "active_profile": "default"
+  },
+
+  "camera": {
+    "index": 0,
+    "width": 640,
+    "height": 480,
+    "fps": 30,
+    "flip_horizontal": true,
+    "buffer_size": 1,
+    "backend": "auto"
+  },
+
+  "mediapipe": {
+    "mirror_sides": "auto",
+    "detect_every_n": 1,
+    "models": {
+      "dir": null,
+      "allow_download": true,
+      "pose_landmarker": null
+    },
+    "pose": {
+      "model_complexity": 0,
+      "min_detection_confidence": 0.6,
+      "min_presence_confidence": 0.5,
+      "min_tracking_confidence": 0.5
+    }
+  },
+
+  "engine": {
+    "min_confidence": 0.6,
+    "smoothing_alpha": 0.65,
+    "min_duration": 0.08,
+    "cooldown": 0.45,
+    "release_grace": 0.15,
+    "repeat_interval": 0.0
+  },
+
+  "pose": {
+    "_body_positions": {
+      "jump_rise": "shoulders must rise this fraction of your torso length above your standing baseline",
+      "jump_speed": "and rise that fast, in torso lengths per second - height alone is a stretch, speed alone is noise",
+      "crouch_drop": "shoulders must drop this fraction of a torso below the baseline",
+      "lateral_shift": "body centre must travel this fraction of a torso sideways to count as a step",
+      "lean_angle": "torso tilt in degrees that counts as a lean",
+      "baseline_alpha": "how fast the standing height baseline follows you (raise it if you drift, lower it if held crouches expire)",
+      "lateral_alpha": "same, for the centre line"
+    },
+    "raise_margin": 0.10,
+    "lean_angle": 11.0,
+    "crouch_drop": 0.11,
+    "jump_rise": 0.06,
+    "jump_speed": 0.30,
+    "lateral_shift": 0.16,
+    "lateral_alpha": 0.02,
+    "arm_speed": 0.9,
+    "baseline_alpha": 0.02,
+    "min_visibility": 0.5
+  },
+
+  "overlay": {
+    "enabled": true,
+    "window_name": "VisionControl - Subway Surfers",
+    "draw_hands": false,
+    "draw_pose": true,
+    "show_help": true,
+    "panel_alpha": 0.55,
+    "font_scale": 0.6
+  },
+
+  "hotkeys": {
+    "quit": "q",
+    "panic": "esc",
+    "toggle_enabled": "e",
+    "toggle_overlay": "o",
+    "toggle_help": "h",
+    "mode_disabled": "0",
+    "mode_hand": "1",
+    "mode_body": "2",
+    "mode_mouse": "3",
+    "global_listener": "auto"
+  },
+
+  "gestures": {
+    "jump": {
+      "description": "Body position: both feet leave the ground - shoulders rise fast, straight up, no sideways travel.",
+      "action": "key_press",
+      "key": "up",
+      "label": "JUMP",
+      "min_duration": 0.0,
+      "cooldown": 0.70
+    },
+
+    "jump_left": {
+      "description": "Body position: jump while stepping or leaning to YOUR left. Sends the lane change first, then the jump.",
+      "action": "sequence",
+      "keys": ["left", "up"],
+      "delay": 0.05,
+      "label": "JUMP LEFT",
+      "min_duration": 0.0,
+      "cooldown": 0.70
+    },
+
+    "jump_right": {
+      "description": "Body position: jump while stepping or leaning to YOUR right.",
+      "action": "sequence",
+      "keys": ["right", "up"],
+      "delay": 0.05,
+      "label": "JUMP RIGHT",
+      "min_duration": 0.0,
+      "cooldown": 0.70
+    },
+
+    "crouch": {
+      "description": "Body position: duck / roll - bend knees and drop your shoulders below the standing baseline. Fires once per crouch, not once per frame, so holding it down does not spam the key.",
+      "action": "key_press",
+      "key": "down",
+      "label": "DUCK",
+      "min_duration": 0.10,
+      "cooldown": 0.60
+    },
+
+    "lean_left": {
+      "description": "Body position: tilt your torso to YOUR left, feet planted. One lean = one lane. Return to centre before leaning again.",
+      "action": "key_press",
+      "key": "left",
+      "label": "LANE LEFT",
+      "min_duration": 0.10,
+      "cooldown": 0.45
+    },
+
+    "lean_right": {
+      "description": "Body position: tilt your torso to YOUR right.",
+      "action": "key_press",
+      "key": "right",
+      "label": "LANE RIGHT",
+      "min_duration": 0.10,
+      "cooldown": 0.45
+    },
+
+    "both_hands_raised": {
+      "description": "Body position: both wrists above both shoulders - hoverboard / power-up.",
+      "action": "key_press",
+      "key": "space",
+      "label": "HOVERBOARD",
+      "min_duration": 0.30,
+      "cooldown": 1.20
+    },
+
+    "standing": {
+      "description": "Body position: upright, centred, settled. The neutral state - deliberately bound to nothing.",
+      "action": "none"
+    }
+  }
+}

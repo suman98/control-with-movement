@@ -51,7 +51,9 @@ class PoseFeatureConfig:
     jump_rise: float = 0.07
     jump_speed: float = 0.35
     arm_speed: float = 0.9
-    baseline_alpha: float = 0.02
+    lateral_shift: float = 0.18     # sideways travel (torso lengths) for a step
+    lateral_alpha: float = 0.02     # EMA rate of the centred-position baseline
+    baseline_alpha: float = 0.02    # EMA rate of the standing-height baseline
     min_visibility: float = 0.5
 
 
@@ -69,10 +71,14 @@ class PoseFeatures:
     right_raise: float
     height_delta: float             # +down / -up, relative to the standing baseline
     vertical_speed: float           # torso lengths per second, + = moving up
+    lateral_delta: float            # sideways offset from the centred baseline,
+                                    # torso lengths, + = the user's right
+    lateral_speed: float            # torso lengths per second, + = moving right
     arm_speed: float                # fastest wrist speed, torso lengths per second
     knee_bend: float                # 0..1, 1 = deeply bent
     visible: bool = True
     baseline: float = 0.0
+    baseline_x: float = 0.0
 
 
 class PoseGestureDetector:
@@ -127,17 +133,76 @@ class CrouchDetector(PoseGestureDetector):
         return float(min(1.0, drop * 0.75 + features.knee_bend * 0.35))
 
 
+def jump_score(features: PoseFeatures) -> float:
+    """Shared by :class:`JumpDetector` and :class:`DirectionalJumpDetector`.
+
+    A jump needs both height *and* upward speed: height alone is a tall person
+    stretching, speed alone is camera noise.
+    """
+    cfg = features.config
+    rise = _ramp(-features.height_delta, cfg.jump_rise, cfg.jump_rise * 2.5)
+    speed = _ramp(features.vertical_speed, cfg.jump_speed, cfg.jump_speed * 2.5)
+    if rise <= 0.0 or speed <= 0.0:
+        return 0.0
+    return float(0.5 * rise + 0.5 * speed)
+
+
+def lateral_score(features: PoseFeatures, sign: float, tolerance: float = 1.0) -> float:
+    """How strongly the body is displaced towards one side.
+
+    Takes the stronger of a sideways step and a torso lean, so both styles of
+    "go that way" work without the user having to learn one of them.
+
+    ``tolerance`` < 1 lowers the entry threshold. Callers use it when something
+    else has already confirmed the user's intent: the standing thresholds are
+    set high to survive idle sway, and idle sway cannot happen mid-jump.
+    """
+    cfg = features.config
+    shift_min = cfg.lateral_shift * tolerance
+    lean_min = cfg.lean_angle * 0.6 * tolerance
+    step = _ramp(features.lateral_delta * sign, shift_min, shift_min + cfg.lateral_shift * 1.5)
+    lean = _ramp(features.lean_deg * sign, lean_min, lean_min + cfg.lean_angle)
+    return float(max(step, lean))
+
+
 class JumpDetector(PoseGestureDetector):
     name = "jump"
 
     def detect(self, features: PoseFeatures) -> float:
-        rise = _ramp(-features.height_delta, features.config.jump_rise,
-                     features.config.jump_rise * 2.5)
-        speed = _ramp(features.vertical_speed, features.config.jump_speed,
-                      features.config.jump_speed * 2.5)
-        if rise <= 0.0 or speed <= 0.0:
+        return jump_score(features)
+
+
+class DirectionalJumpDetector(PoseGestureDetector):
+    """Jump combined with a sideways step or lean: the diagonal game input."""
+
+    def __init__(self, side: str) -> None:
+        self.side = side
+        self.name = f"jump_{side}"
+        self._sign = 1.0 if side == "right" else -1.0
+
+    def detect(self, features: PoseFeatures) -> float:
+        jump = jump_score(features)
+        if jump <= 0.0:
             return 0.0
-        return float(0.5 * rise + 0.5 * speed)
+        direction = lateral_score(features, self._sign, tolerance=0.7)
+        if direction <= 0.0:
+            return 0.0
+        # Both halves must hold, so the weaker one sets the confidence.
+        return float(min(jump, direction))
+
+
+class StepDetector(PoseGestureDetector):
+    """Sideways displacement of the whole body, without a jump."""
+
+    def __init__(self, side: str) -> None:
+        self.side = side
+        self.name = f"step_{side}"
+        self._sign = 1.0 if side == "right" else -1.0
+
+    def detect(self, features: PoseFeatures) -> float:
+        cfg = features.config
+        return _ramp(features.lateral_delta * self._sign,
+                     cfg.lateral_shift, cfg.lateral_shift * 2.2)
 
 
 class StandingDetector(PoseGestureDetector):
@@ -149,7 +214,9 @@ class StandingDetector(PoseGestureDetector):
                               cfg.crouch_drop)
         upright = 1.0 - _ramp(abs(features.lean_deg), cfg.lean_angle * 0.6, cfg.lean_angle)
         calm = 1.0 - _ramp(features.arm_speed, cfg.arm_speed * 0.5, cfg.arm_speed)
-        return float(min(settled, upright, calm))
+        centred = 1.0 - _ramp(abs(features.lateral_delta), cfg.lateral_shift * 0.5,
+                              cfg.lateral_shift)
+        return float(min(settled, upright, calm, centred))
 
 
 class ArmMovementDetector(PoseGestureDetector):
@@ -169,6 +236,10 @@ def build_default_pose_detectors() -> List[PoseGestureDetector]:
         LeanDetector("right"),
         CrouchDetector(),
         JumpDetector(),
+        DirectionalJumpDetector("left"),
+        DirectionalJumpDetector("right"),
+        StepDetector("left"),
+        StepDetector("right"),
         StandingDetector(),
         ArmMovementDetector(),
     ]
@@ -200,8 +271,11 @@ class PoseGestureRecognizer:
         # A mirrored frame swaps MediaPipe's anatomical labels; swap them back
         # so "left" always means the user's own left side.
         self.swap_sides = swap_sides
-        self._history: Deque[Tuple[float, float, float, float]] = deque(maxlen=max(3, history))
+        self._history: Deque[Tuple[float, float, float, float, float]] = deque(
+            maxlen=max(3, history)
+        )
         self._baseline: Optional[float] = None
+        self._baseline_x: Optional[float] = None
 
     def add_detector(self, detector: PoseGestureDetector) -> None:
         self.detectors.append(detector)
@@ -210,6 +284,7 @@ class PoseGestureRecognizer:
         """Forget the baseline and history (used when tracking is lost)."""
         self._history.clear()
         self._baseline = None
+        self._baseline_x = None
 
     # -- features ----------------------------------------------------------
     def extract_features(
@@ -266,24 +341,45 @@ class PoseGestureRecognizer:
             self._baseline = height
         height_delta = height - self._baseline
 
+        # Sideways position, same idea as the height baseline: the centre of the
+        # play area is wherever the user normally stands, not the frame centre.
+        lateral = float(shoulder_mid[0]) / torso
+        if self._baseline_x is None:
+            self._baseline_x = lateral
+        lateral_delta = lateral - self._baseline_x
+        if not self.swap_sides:
+            # Un-mirrored frame: image-right is the user's left.
+            lateral_delta = -lateral_delta
+
         vertical_speed = 0.0
         arm_speed = 0.0
+        lateral_speed = 0.0
         if self._history:
-            t0, h0, lw0, rw0 = self._history[0]
+            t0, h0, lw0, rw0, x0 = self._history[0]
             dt = now - t0
             if dt > 1e-3:
                 vertical_speed = (h0 - height) / dt          # + = moving up
+                lateral_speed = (lateral - x0) / dt
+                if not self.swap_sides:
+                    lateral_speed = -lateral_speed
                 arm_speed = max(
                     abs(float(lms[l_wrist_i, 1]) / torso - lw0),
                     abs(float(lms[r_wrist_i, 1]) / torso - rw0),
                 ) / dt
         self._history.append(
-            (now, height, float(lms[l_wrist_i, 1]) / torso, float(lms[r_wrist_i, 1]) / torso)
+            (now, height, float(lms[l_wrist_i, 1]) / torso,
+             float(lms[r_wrist_i, 1]) / torso, lateral)
         )
 
         # Only adapt the baseline while roughly still, so a held crouch stays a crouch.
         if abs(vertical_speed) < cfg.jump_speed * 0.5:
             self._baseline += cfg.baseline_alpha * height_delta
+        # Recentre sideways only while roughly still, so a held lane position
+        # is not mistaken for the new centre mid-dodge.
+        if abs(lateral_speed) < cfg.lateral_shift * 2.0:
+            self._baseline_x += cfg.lateral_alpha * (
+                lateral_delta if self.swap_sides else -lateral_delta
+            )
 
         knee_bend = 0.0
         if min(float(lms[l_knee_i, 3]), float(lms[l_ankle_i, 3])) >= cfg.min_visibility:
@@ -302,10 +398,13 @@ class PoseGestureRecognizer:
             right_raise=right_raise,
             height_delta=height_delta,
             vertical_speed=vertical_speed,
+            lateral_delta=lateral_delta,
+            lateral_speed=lateral_speed,
             arm_speed=arm_speed,
             knee_bend=knee_bend,
             visible=visible,
             baseline=float(self._baseline),
+            baseline_x=float(self._baseline_x),
         )
 
     # -- recognition -------------------------------------------------------
@@ -332,9 +431,20 @@ class PoseGestureRecognizer:
         if "both_hands_raised" in active:
             active.pop("left_hand_raised", None)
             active.pop("right_hand_raised", None)
-        if "jump" in active or "crouch" in active:
+        directional = {n: c for n, c in active.items() if n in ("jump_left", "jump_right")}
+        if directional:
+            # A diagonal jump is one input, not three: drop the plain jump and
+            # the lean that the same body movement also satisfies.
+            active.pop("jump", None)
+            for side in ("left", "right"):
+                active.pop(f"lean_{side}", None)
+                active.pop(f"step_{side}", None)
+            if len(directional) == 2:
+                weakest = min(directional, key=lambda n: directional[n])
+                active.pop(weakest, None)
+        if any(n.startswith("jump") for n in active) or "crouch" in active:
             active.pop("standing", None)
-        if "jump" in active:
+        if any(n.startswith("jump") for n in active):
             active.pop("crouch", None)
 
         gestures = sorted(active.items(), key=lambda item: item[1], reverse=True)
