@@ -6,3 +6,8 @@ mediapipe>=0.10.9
 numpy>=1.24
 pynput>=1.7.6
 PyYAML>=6.0
+
+# Optional: only needed to play the bundled Subway Runner demo (play.py).
+# Regular pygame has a font-module import bug on Python 3.14; pygame-ce is a
+# drop-in, actively maintained fork that fixes it and is what play.py expects.
+pygame-ce>=2.5.0

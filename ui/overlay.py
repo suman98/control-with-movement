@@ -16,6 +16,35 @@ import numpy as np
 from vision.hand_tracker import HAND_CONNECTIONS
 from vision.pose_tracker import POSE_CONNECTIONS
 
+def draw_landmarks(
+    frame: np.ndarray,
+    landmarks: np.ndarray,
+    connections: Sequence[Tuple[int, int]],
+    point_color: Tuple[int, int, int] = (90, 220, 120),
+    line_color: Tuple[int, int, int] = (200, 200, 200),
+    radius: int = 3,
+    min_visibility: float = 0.0,
+) -> None:
+    """Draw a landmark skeleton from a normalised (N, 3+) array, in place."""
+    if landmarks is None or len(landmarks) == 0:
+        return
+    h, w = frame.shape[:2]
+    pixels = [
+        (int(round(float(lm[0]) * w)), int(round(float(lm[1]) * h))) for lm in landmarks
+    ]
+    visible = [
+        (landmarks.shape[1] < 4 or float(lm[3]) >= min_visibility) for lm in landmarks
+    ]
+    for start, end in connections:
+        if start >= len(pixels) or end >= len(pixels):
+            continue
+        if visible[start] and visible[end]:
+            cv2.line(frame, pixels[start], pixels[end], line_color, 1, cv2.LINE_AA)
+    for point, is_visible in zip(pixels, visible):
+        if is_visible:
+            cv2.circle(frame, point, radius, point_color, -1, cv2.LINE_AA)
+
+
 WHITE = (255, 255, 255)
 GREY = (170, 170, 170)
 GREEN = (90, 220, 120)
@@ -112,37 +141,9 @@ class Overlay:
             self._draw_help(frame)
         return frame
 
-    def _draw_landmarks(
-        self,
-        frame: np.ndarray,
-        landmarks: np.ndarray,
-        connections: Sequence[Tuple[int, int]],
-        point_color: Tuple[int, int, int] = GREEN,
-        line_color: Tuple[int, int, int] = (200, 200, 200),
-        radius: int = 3,
-        min_visibility: float = 0.0,
-    ) -> None:
-        """Draw a landmark skeleton from a normalised (N, 3+) array."""
-        if landmarks is None or len(landmarks) == 0:
-            return
-        h, w = frame.shape[:2]
-        pixels = [
-            (int(round(float(lm[0]) * w)), int(round(float(lm[1]) * h)))
-            for lm in landmarks
-        ]
-        visible = [
-            (landmarks.shape[1] < 4 or float(lm[3]) >= min_visibility)
-            for lm in landmarks
-        ]
-        for start, end in connections:
-            if start >= len(pixels) or end >= len(pixels):
-                continue
-            if not (visible[start] and visible[end]):
-                continue
-            cv2.line(frame, pixels[start], pixels[end], line_color, 1, cv2.LINE_AA)
-        for point, is_visible in zip(pixels, visible):
-            if is_visible:
-                cv2.circle(frame, point, radius, point_color, -1, cv2.LINE_AA)
+    def _draw_landmarks(self, frame: np.ndarray, landmarks: np.ndarray,
+                        connections: Sequence[Tuple[int, int]], **kwargs) -> None:
+        draw_landmarks(frame, landmarks, connections, **kwargs)
 
     def _draw_region(self, frame: np.ndarray, region: Dict[str, float]) -> None:
         h, w = frame.shape[:2]

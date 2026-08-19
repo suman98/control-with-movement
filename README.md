@@ -26,23 +26,29 @@ Webcam → OpenCV → MediaPipe → Landmark processing → Gesture recognition
 | Output | [actions/](actions/) | Keyboard, mouse, virtual mouse, YAML-driven action dispatch |
 | UI | [ui/overlay.py](ui/overlay.py) | Landmark drawing + HUD |
 | Wiring | [main.py](main.py) | Modes, hotkeys, main loop, shutdown |
+| Demo game | [game/](game/), [play.py](play.py) | Endless runner that plays on `config/subway_surfers.json` ([§12](#12-subway-runner-demo-game)) |
 
 Layers only depend downwards: `ui` and `actions` know nothing about MediaPipe,
 `gestures` knows nothing about pynput, `vision` knows nothing about gestures.
+`game/` depends on `config_loader` and (for `--vision`) `vision`/`gestures`, but
+nothing depends on `game/` - it is a consumer of the config, not a layer.
 
 ```text
 vision-control/
 ├── main.py                 # CLI, modes, main loop
+├── play.py                 # Subway Runner demo game entry point
 ├── config_loader.py        # YAML load + deep merge + profiles
 ├── requirements.txt
 ├── README.md
 ├── config/
-│   └── gestures.yaml       # ALL tuning + mappings live here
+│   ├── gestures.yaml        # ALL tuning + mappings live here
+│   └── subway_surfers.json  # body-control profile for the demo game
 ├── models/                 # .task bundles, downloaded on first run
 ├── vision/                 # camera.py, hand_tracker.py, pose_tracker.py, models.py
 ├── gestures/               # hand_gestures.py, pose_gestures.py, gesture_engine.py
 ├── actions/                # keyboard.py, mouse.py, action_manager.py
-└── ui/                     # overlay.py
+├── ui/                     # overlay.py
+└── game/                   # world.py, renderer.py, controls.py (§12)
 ```
 
 ---
@@ -455,6 +461,78 @@ A handler receives `(manager, event, spec)`: `manager` exposes `keyboard`,
 `spec` is the YAML dict. The string you return is shown as `Action:` on the HUD.
 Unknown action names are reported as warnings at startup rather than crashing
 mid-gesture.
+
+---
+
+## 12. Subway Runner demo game
+
+[play.py](play.py) is a small endless runner - jump, duck and change lanes to
+dodge trains, barriers and high bars - built specifically to run on
+[config/subway_surfers.json](config/subway_surfers.json), so the gesture config
+from [§7](#7-configuration) has something to control. It needs `pygame-ce`
+(`pip install pygame-ce`; see the note in `requirements.txt` about why not
+plain `pygame`).
+
+### Two ways to play
+
+**Two processes** - VisionControl presses real keys, the game just receives
+them, same as any other application:
+
+```bash
+# terminal 1
+python main.py --config config/subway_surfers.json
+# terminal 2
+python play.py
+```
+
+The game window needs focus, and the OS must allow VisionControl to generate
+input (see [§4](#4-webcam-and-permission-setup)). This is the setup the config
+file is written for, and it works with any game, not just this one.
+
+**One process** - the camera and gesture engine run inside the game and feed
+it commands directly, with no OS key events at all:
+
+```bash
+python play.py --vision
+```
+
+No accessibility permission needed this way, but it only controls this game.
+Press `R` to restart after a crash, `Esc`/`Q` to quit. `--no-preview` hides the
+camera inset, `--seed N` fixes the obstacle sequence, `--config` points at a
+different gesture file.
+
+### How the config drives the game
+
+[game/controls.py](game/controls.py) reads each gesture's `key`/`keys` from the
+*same* config VisionControl uses and translates them to game commands with one
+table:
+
+| Key the config sends | Game command |
+|---|---|
+| `left` | lane left |
+| `right` | lane right |
+| `up` | jump |
+| `down` | duck |
+| `space` | hoverboard (smash through one train) |
+
+`jump_left` sends `["left", "up"]` via the `sequence` action ([§8](#8-keyboard--mouse-mappings));
+the game reads that as a lane change immediately followed by a jump - the same
+two-command sequence a human mashing arrow keys would produce. Remap a gesture
+to different arrow keys in the JSON and both the real key presses *and* the
+in-game action change together, no code edit needed.
+
+### Design notes
+
+* [game/world.py](game/world.py) is the whole simulation - no pygame import,
+  no MediaPipe import - so the rules (jumping clears a barrier but not a high
+  bar, a train is solid, a duck is a timed pose and not a held key) are unit
+  tested headlessly.
+* Level generation spawns *waves*, not single obstacles, and every wave leaves
+  at least one lane clear by construction; wave spacing accounts for how much
+  track each wave actually occupies, so two waves can never overlap into a
+  wall with no way through.
+* [game/renderer.py](game/renderer.py) does the entire pseudo-3D look with one
+  perspective-divide function (`Renderer.project`) - no 3D engine.
 
 ---
 
